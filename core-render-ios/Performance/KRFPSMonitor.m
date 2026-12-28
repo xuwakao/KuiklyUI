@@ -32,7 +32,7 @@
         _frameCount = -1;
         _prevTime = -1;
         _maxFPS = 0;
-        _minFPS = 60;
+        _minFPS = 0;
         _duration = 0;
         _frameCountSum = 0;
     }
@@ -45,7 +45,7 @@
 }
 
 - (NSUInteger)avgFPS {
-    return round((double)_frameCountSum / _duration);
+    return _duration > 0 ? round((double)_frameCountSum / _duration) : 0;
 }
 
 - (void)onTick:(NSTimeInterval)timestamp {
@@ -54,7 +54,7 @@
         _prevTime = timestamp;
     } else if (timestamp - _prevTime >= 1) {
         _curFPS = round((double)_frameCount / (timestamp - _prevTime));
-        _minFPS = MIN(_minFPS, _curFPS);
+        _minFPS = _duration > 0 ? MIN(_minFPS, _curFPS) : _curFPS;
         _maxFPS = MAX(_maxFPS, _curFPS);
         _duration += timestamp - _prevTime;
         _prevTime = timestamp;

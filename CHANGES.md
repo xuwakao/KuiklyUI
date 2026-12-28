@@ -1,5 +1,16 @@
 # Ronaq divergences from upstream KuiklyUI
 
+## 84. Display-paced iOS rendering
+
+2026-12-28 — The owner requested ProMotion across the iOS app. The previous
+KRVsyncModule used a fixed 60 Hz timer even on high-refresh displays.
+KRDisplayLink now uses the display range where supported, with a coalescing
+dispatch source for the serial render queue. Compose retains the pause/resume
+contract from §59. Scroll, ripple and loop animations share the preference.
+The optional FPS monitors no longer cap measurements at 60. The iPhone host
+must opt in with CADisableMinimumFrameDurationOnPhone. Screen policy still
+controls the actual cadence. Image and video playback retain their media timing.
+
 ## 83. Preserve physical Android frames under a system RTL locale
 
 2026-11-23 — FrameLayout's default START gravity resolved to RIGHT under Arabic

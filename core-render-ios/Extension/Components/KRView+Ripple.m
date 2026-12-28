@@ -13,6 +13,7 @@
  * limitations under the License.
  */
 
+#import "KRDisplayLink.h"
 #import "KRView+Ripple.h"
 #import "KRConvertUtil.h"
 #import <objc/runtime.h>
@@ -143,7 +144,9 @@ static NSString *const kRippleStateCancelled = @"cancelled";
     opacityAnim.fillMode = kCAFillModeForwards;
     opacityAnim.removedOnCompletion = NO;
 
+    KRPreferInteractiveFrames(scaleAnim);
     [_rippleLayer addAnimation:scaleAnim forKey:@"rippleScale"];
+    KRPreferInteractiveFrames(opacityAnim);
     [_rippleLayer addAnimation:opacityAnim forKey:@"rippleOpacityIn"];
 
     _isAnimating = YES;
@@ -181,6 +184,7 @@ static NSString *const kRippleStateCancelled = @"cancelled";
         opacityAnim.fillMode = kCAFillModeForwards;
         opacityAnim.removedOnCompletion = NO;
 
+        KRPreferInteractiveFrames(opacityAnim);
         [_rippleLayer addAnimation:opacityAnim forKey:@"rippleOpacityOut"];
 
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
@@ -197,6 +201,7 @@ static NSString *const kRippleStateCancelled = @"cancelled";
         opacityAnim.fillMode = kCAFillModeForwards;
         opacityAnim.removedOnCompletion = NO;
 
+        KRPreferInteractiveFrames(opacityAnim);
         [_rippleLayer addAnimation:opacityAnim forKey:@"rippleOpacityOut"];
 
         dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.3 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{

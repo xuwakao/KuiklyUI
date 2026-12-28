@@ -16,77 +16,50 @@
 #import "KRVsyncModule.h"
 #import "KuiklyRenderThreadManager.h"
 
-@implementation KRVsyncModule
-{
-    KuiklyRenderCallback _tipCb;
-    dispatch_source_t _kotlinTimer;
-    // Ronaq (CHANGES.md §59): the timer is suspended because nothing needs drawing.
-    BOOL _paused;
+#import "KRDisplayLink.h"
+
+@implementation KRVsyncModule {
+    KRDisplayLink *_frames;
+    BOOL _observingRoot;
+    BOOL _rootDestroyed;
 }
 
 - (void)registerVsync:(NSDictionary *)args {
-    _tipCb = args[KR_CALLBACK_KEY];
-    
-    dispatch_queue_t contextQueue = [KuiklyRenderThreadManager contextQueue];
-    
-    if (!contextQueue) {
-        return ;
+    [_frames stop];
+    _frames = nil;
+    dispatch_queue_t queue = [KuiklyRenderThreadManager contextQueue];
+    KuiklyRenderCallback callback = args[KR_CALLBACK_KEY];
+    if (!queue || !callback || _rootDestroyed) return;
+    // The Kotlin destroy message is asynchronous. Stop the native clock when
+    // its owner disappears, even if the context queue cannot deliver it in time.
+    KuiklyRenderView *root = self.hr_rootView;
+    if (!_observingRoot && [root isKindOfClass:KuiklyRenderView.class]) {
+        _observingRoot = YES;
+        __weak KRVsyncModule *weakSelf = self;
+        [root performWhenRenderViewDeallocWithTask:^{
+            KRVsyncModule *module = weakSelf;
+            if (!module) return;
+            module->_rootDestroyed = YES;
+            [module unRegisterVsync:@{}];
+        }];
     }
-    [self invalidateTimer];
-    _paused = NO;
-    _kotlinTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, contextQueue);
-    dispatch_source_set_timer(_kotlinTimer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 60.0, NSEC_PER_MSEC);
-    __weak __typeof__(self) wself = self;
-    dispatch_source_set_event_handler(_kotlinTimer, ^{
-        __strong __typeof__(self) sself = wself;
-        [sself vsyncFire];
-    });
-    dispatch_resume(_kotlinTimer);
-
+    // Registration and lifecycle changes arrive on main. Keep delivery on
+    // Kuikly's context queue and bind the callback to this registration only.
+    _frames = [KRDisplayLink new];
+    [_frames startOnQueue:queue callback:^{ callback(@{}); }];
 }
 
-- (void)vsyncFire {
-    if (_tipCb) {
-        _tipCb(@{});
-    }
-}
-
-- (void)invalidateTimer {
-    if (_kotlinTimer) {
-        // A suspended source must be resumed before it is released (libdispatch).
-        if (_paused) {
-            dispatch_resume(_kotlinTimer);
-            _paused = NO;
-        }
-        dispatch_source_cancel(_kotlinTimer);
-        _kotlinTimer = nil;
-    }
-}
-
-/// Ronaq (CHANGES.md §59): nothing needs drawing; the timer stops firing, the callback stays.
 - (void)pauseVsync:(NSDictionary *)args {
-    if (_kotlinTimer && !_paused) {
-        dispatch_suspend(_kotlinTimer);
-        _paused = YES;
-    }
+    [_frames pause:YES];
 }
 
-/// Ronaq (CHANGES.md §59): something needs drawing; the timer fires again from the next period.
 - (void)resumeVsync:(NSDictionary *)args {
-    if (_kotlinTimer && _paused) {
-        _paused = NO;
-        dispatch_resume(_kotlinTimer);
-    }
+    [_frames pause:NO];
 }
 
 - (void)unRegisterVsync:(NSDictionary *)args {
-    [self invalidateTimer];
-}
-
-/// Ronaq (CHANGES.md §59): a module released while paused (its unRegisterVsync dropped with the
-/// render core, or never sent) must not release a suspended source; libdispatch traps on that.
-- (void)dealloc {
-    [self invalidateTimer];
+    [_frames stop];
+    _frames = nil;
 }
 
 @end

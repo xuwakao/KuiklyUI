@@ -12,6 +12,7 @@
  * scale) or opacity (opacity) of its own.
  */
 
+#import "KRDisplayLink.h"
 #import "UIView+KRLoopAnimation.h"
 #import <QuartzCore/QuartzCore.h>
 #import <objc/runtime.h>
@@ -110,6 +111,7 @@ static char KRLoopSizeKey;
     CFTimeInterval elapsed = started > 0 ? CACurrentMediaTime() - started : 0;
     animation.timeOffset = fmod(phase * cycle + elapsed, cycle);
     objc_setAssociatedObject(self, &KRLoopSizeKey, [NSValue valueWithCGSize:size], OBJC_ASSOCIATION_RETAIN_NONATOMIC);
+    KRPreferInteractiveFrames(animation);
     [self.layer addAnimation:animation forKey:KRLoopAnimationKey];
 }
 

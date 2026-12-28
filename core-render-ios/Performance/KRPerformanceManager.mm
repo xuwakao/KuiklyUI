@@ -30,13 +30,9 @@
 
 @implementation KRPerformanceManager {
     
-    #if TARGET_OS_OSX // [macOS]
-    KRDisplayLink *_uiDisplayLink; // KRDisplayLink on macOS
-    #else
-    CADisplayLink *_uiDisplayLink;
-    #endif
-    dispatch_source_t _kotlinTimer;
-    
+    KRDisplayLink *_uiDisplayLink;
+    KRDisplayLink *_kotlinFrames;
+
     NSString *_pageName;
     BOOL _isFirstLaunchOfProcess;
     BOOL _isFirstLaunchOfPage;
@@ -95,23 +91,11 @@ static NSMutableDictionary<NSString *, NSNumber *> *gLaunchDic = nil;
         if (!_mainFPS) {
             _mainFPS = [[KRFPSMonitor alloc] initWithThread:KRFPSThead_Main pageName:_pageName];
         }
-#if TARGET_OS_OSX // [macOS]
-        // macOS: 使用 KRDisplayLink 垫片（NSTimer）
-        KRDisplayLink *link = [KRDisplayLink new];
-        __weak typeof(self) weakSelf = self;
-        [link startWithCallback:^(CFTimeInterval timestamp) {
-            __strong typeof(self) self_ = weakSelf;
-            if (!self_) return;
-            [self_->_mainFPS onTick:timestamp];
+        _uiDisplayLink = [KRDisplayLink new];
+        KRFPSMonitor *monitor = _mainFPS;
+        [_uiDisplayLink startWithCallback:^(CFTimeInterval timestamp) {
+            [monitor onTick:timestamp];
         }];
-        _uiDisplayLink = link;
-#else
-        _uiDisplayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(mainFPSKick:)];
-        if (@available(iOS 10.0, *)) {
-            _uiDisplayLink.preferredFramesPerSecond = 60;
-        }
-        [_uiDisplayLink addToRunLoop:[NSRunLoop currentRunLoop] forMode:NSRunLoopCommonModes];
-#endif
     }
 
     // kotlin fps
@@ -120,15 +104,11 @@ static NSMutableDictionary<NSString *, NSNumber *> *gLaunchDic = nil;
             _kotlinFPS = [[KRFPSMonitor alloc] initWithThread:KRFPSThead_Kotlin pageName:_pageName];
         }
 
-        _kotlinTimer = dispatch_source_create(DISPATCH_SOURCE_TYPE_TIMER, 0, 0, [KuiklyRenderThreadManager contextQueue]);
-        dispatch_source_set_timer(_kotlinTimer, DISPATCH_TIME_NOW, NSEC_PER_SEC / 60.0, NSEC_PER_MSEC);
-        __weak __typeof__(self) wself = self;
-        dispatch_source_set_event_handler(_kotlinTimer, ^{
-            __strong __typeof__(self) sself = wself;
-            NSTimeInterval now = CFAbsoluteTimeGetCurrent();
-            [sself.kotlinFPS onTick:now];
-        });
-        dispatch_resume(_kotlinTimer);
+        _kotlinFrames = [KRDisplayLink new];
+        KRFPSMonitor *monitor = _kotlinFPS;
+        [_kotlinFrames startOnQueue:[KuiklyRenderThreadManager contextQueue] callback:^{
+            [monitor onTick:CACurrentMediaTime()];
+        }];
     }
     
     if ((_monitorType & KRMonitorType_Memory)) {
@@ -142,22 +122,15 @@ static NSMutableDictionary<NSString *, NSNumber *> *gLaunchDic = nil;
 - (void)endMonitor {
     _isMoniting = NO;
     if ((_monitorType & KRMonitorType_MainFPS)) {
-        #if TARGET_OS_OSX // [macOS]
         [_uiDisplayLink stop];
         _uiDisplayLink = nil;
-        #else
-        [_uiDisplayLink invalidate];
-        _uiDisplayLink = nil;
-        #endif
         [_mainFPS endMonitor];
     }
 
     // main fps
     if ((_monitorType & KRMonitorType_KotlinFPS)) {
-        if (_kotlinTimer) {
-            dispatch_source_cancel(_kotlinTimer);
-            _kotlinTimer = nil;
-        }
+        [_kotlinFrames stop];
+        _kotlinFrames = nil;
         [_kotlinFPS endMonitor];
     }
     
@@ -262,13 +235,6 @@ static NSMutableDictionary<NSString *, NSNumber *> *gLaunchDic = nil;
 }
 
 #pragma mark load time end
-
-#if !TARGET_OS_OSX
-- (void)mainFPSKick:(CADisplayLink *)displayLink
-{
-    [_mainFPS onTick:displayLink.timestamp];
-}
-#endif
 
 - (NSDictionary*)performanceData{
     NSArray *keysArray = @[@"initViewCost", @"fetchContextCodeCost", @"initRenderCoreCost", @"initRenderContextCost", @"pageBuildCost", @"pageLayoutCost", @"createPageCost", @"firstPaintCost", @"createInstanceCost", @"newPageCost", @"renderCost"];

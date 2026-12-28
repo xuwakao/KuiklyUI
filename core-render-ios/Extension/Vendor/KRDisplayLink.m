@@ -56,6 +56,11 @@
     [[NSRunLoop mainRunLoop] addTimer:self.timer forMode:NSRunLoopCommonModes];
 #else
     self.displayLink = [CADisplayLink displayLinkWithTarget:self selector:@selector(updateDisplay)];
+#if TARGET_OS_IOS
+    if (@available(iOS 15.0, *)) {
+        self.displayLink.preferredFrameRateRange = KRInteractiveFrameRateRange(UIScreen.mainScreen);
+    }
+#endif
     [self.displayLink addToRunLoop:NSRunLoop.mainRunLoop forMode:NSRunLoopCommonModes];
 #endif
 }
@@ -87,6 +92,7 @@
 @interface KRDisplayLink ()
 
 @property (nonatomic, strong) _KRDisplayLink *displayLink;
+@property (nonatomic, strong) dispatch_source_t pendingFrames;
 
 @end
 
@@ -99,6 +105,16 @@
     [self.displayLink startWithCallback:callback];
 }
 
+- (void)startOnQueue:(dispatch_queue_t)queue callback:(dispatch_block_t)callback {
+    dispatch_source_t source = dispatch_source_create(DISPATCH_SOURCE_TYPE_DATA_ADD, 0, 0, queue);
+    dispatch_source_set_event_handler(source, callback);
+    dispatch_resume(source);
+    [self startWithCallback:^(__unused CFTimeInterval timestamp) {
+        dispatch_source_merge_data(source, 1);
+    }];
+    self.pendingFrames = source;
+}
+
 - (void)pause:(BOOL)pause {
     [self.displayLink pause:pause];
 }
@@ -106,6 +122,10 @@
 - (void)stop {
     [self.displayLink stop];
     self.displayLink = nil;
+    if (self.pendingFrames) {
+        dispatch_source_cancel(self.pendingFrames);
+        self.pendingFrames = nil;
+    }
 }
 
 - (void)dealloc {

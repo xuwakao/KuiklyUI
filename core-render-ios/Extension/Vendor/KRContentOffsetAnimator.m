@@ -70,6 +70,7 @@
     anim.removedOnCompletion = NO;
     anim.fillMode = kCAFillModeForwards;
 
+    KRPreferInteractiveFrames(anim);
     [self.scrollView.layer addAnimation:anim forKey:@"ku_contentOffset_bounds_anim"];
     self.animation = anim;
 
