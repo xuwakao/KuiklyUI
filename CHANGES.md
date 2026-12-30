@@ -1,5 +1,20 @@
 # Ronaq divergences from upstream KuiklyUI
 
+## 85. Repeated lazy keys and scoped layout recovery
+
+2026-12-29 — Two independent rows for one product could share a key and abort
+measurement of the whole scene. The owner requested client-wide protection.
+LazyLayoutIntervalContent now assigns a private identity to subsequent owners
+of an explicit key. Both direct lookups and NearestRangeKeyIndexMap share the
+same mapping per content, including offscreen and prefetched positions.
+Unique keys retain their values and unkeyed items keep positional identity.
+
+SubcomposeLayout offers an opt-in LocalSubcomposeFailureHandler for normal
+measurement and placement. The owner must remove the failed subtree before
+retrying. Outside a boundary, existing behavior is unchanged. Cancellation
+and fatal errors propagate. This does not isolate independent recomposition,
+lookahead, asynchronous callbacks, drawing or native process failures.
+
 ## 84. Display-paced iOS rendering
 
 2026-12-28 — The owner requested ProMotion across the iOS app. The previous
