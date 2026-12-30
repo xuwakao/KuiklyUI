@@ -19,6 +19,7 @@
 package com.tencent.kuikly.compose.ui.layout
 
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.runtime.ComposeNode
 import androidx.compose.runtime.ComposeNodeLifecycleCallback
 import androidx.compose.runtime.CompositionContext
@@ -104,6 +105,7 @@ import com.tencent.kuikly.compose.scroller.animateScrollToTop
 import com.tencent.kuikly.compose.scroller.applyScrollViewOffsetDelta
 import com.tencent.kuikly.compose.scroller.shouldRejectNativeScrollOffset
 import com.tencent.kuikly.compose.scroller.calculateAndUpdateContentSize
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
 import kotlin.math.abs
 import kotlin.math.max
@@ -1195,17 +1197,35 @@ internal class LayoutNodeSubcompositionsState(
                     }
                 } else {
                     currentIndex = 0
-                    val result = scope.block(constraints)
+                    val result = try {
+                        scope.block(constraints)
+                    } catch (failure: Exception) {
+                        reportLayoutFailure(failure)
+                        // The owner will discard this subtree on the next frame.
+                        // Never place a partially measured set of slots.
+                        return layout(constraints.minWidth, constraints.minHeight) {}
+                    }
                     val indexAfterMeasure = currentIndex
                     return createMeasureResult(result) {
                         currentIndex = indexAfterMeasure
-                        result.placeChildren()
+                        try {
+                            result.placeChildren()
+                        } catch (failure: Exception) {
+                            reportLayoutFailure(failure)
+                            return@createMeasureResult
+                        }
                         checkOffScreenNode(result)
                         disposeOrReuseStartingFromIndex(currentIndex)
                     }
                 }
             }
         }
+    }
+
+    private fun reportLayoutFailure(failure: Exception) {
+        if (failure is CancellationException) throw failure
+        val handler = root.compositionLocalMap[LocalSubcomposeFailureHandler] ?: throw failure
+        handler(failure)
     }
 
     private fun disposeUnusedSlotsInPostLookahead() {
@@ -1648,3 +1668,10 @@ private object NoOpSubcomposeSlotReusePolicy : SubcomposeSlotReusePolicy {
         reusableSlotId: Any?,
     ) = false
 }
+
+/**
+ * Optional owner of a replaceable subcomposition. The handler must schedule
+ * removal of the failed subtree, never reuse it or synchronously remeasure it.
+ * Unscoped layouts keep the original exception behavior.
+ */
+val LocalSubcomposeFailureHandler = staticCompositionLocalOf<((Exception) -> Unit)?> { null }
