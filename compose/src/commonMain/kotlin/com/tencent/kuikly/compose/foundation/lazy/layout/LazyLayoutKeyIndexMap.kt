@@ -86,7 +86,7 @@ internal class NearestRangeKeyIndexMap(
                     val end = minOf(last, it.startIndex + it.size - 1)
                     for (i in start..end) {
                         val key =
-                            keyFactory?.invoke(i - it.startIndex) ?: getDefaultLazyLayoutKey(i)
+                            intervalContent.resolveKey(i, keyFactory?.invoke(i - it.startIndex))
                         map[key] = i
                         keys[i - keysStartIndex] = key
                     }
