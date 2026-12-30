@@ -16,6 +16,7 @@
 
 package com.tencent.kuikly.compose.foundation.lazy.layout
 
+import androidx.collection.MutableObjectIntMap
 import com.tencent.kuikly.compose.foundation.ExperimentalFoundationApi
 
 /**
@@ -33,12 +34,30 @@ abstract class LazyLayoutIntervalContent<Interval : LazyLayoutIntervalContent.In
      */
     val itemCount: Int get() = intervals.size
 
+    // Shared by viewport indexing, off-range lookups and prefetch. A key may
+    // identify a product rather than a row. Keep the original key for its
+    // first observed owner and give other positions a private, typed identity.
+    // Only explicit keys actually requested in this content are registered.
+    private var owners: MutableObjectIntMap<Any>? = null
+
+    private data class RepeatedKey(val key: Any, val index: Int)
+
+    internal fun resolveKey(index: Int, key: Any?): Any {
+        if (key == null) return getDefaultLazyLayoutKey(index)
+        val table = owners ?: MutableObjectIntMap<Any>().also { owners = it }
+        val owner = table.getOrElse(key) {
+            table[key] = index
+            index
+        }
+        return if (owner == index) key else RepeatedKey(key, index)
+    }
+
     /**
      * Returns item key based on a global index.
      */
     fun getKey(index: Int): Any =
         withInterval(index) { localIndex, content ->
-            content.key?.invoke(localIndex) ?: getDefaultLazyLayoutKey(index)
+            resolveKey(index, content.key?.invoke(localIndex))
         }
 
     /**
